@@ -50,6 +50,7 @@ const sortBy = ref<SortKey>('zero_trial_rate')
 const sortDir = ref<'desc' | 'asc'>('desc')
 const minChecked = ref(0)
 const onlyMulti = ref(false)
+const showDetails = ref(false)
 let timer: number | null = null
 
 const filteredRows = computed(() => {
@@ -160,6 +161,9 @@ onBeforeUnmount(() => {
       >
         {{ onlyMulti ? '仅看11国轮换 ✓' : '仅看11国轮换' }}
       </button>
+      <button type="button" class="btn-ghost" :class="{ 'btn-plain': showDetails }" @click="showDetails = !showDetails">
+        {{ showDetails ? '收起详细指标' : '展开详细指标' }}
+      </button>
       <button class="btn-plain" :disabled="loading" @click="load">刷新</button>
     </div>
   </div>
@@ -204,16 +208,16 @@ onBeforeUnmount(() => {
             <th class="sortable" title="0元试用率" @click="setSort('zero_trial_rate')">0元率{{ sortArrow('zero_trial_rate') }}</th>
             <th class="sortable" title="0元试用数" @click="setSort('zero_trial')">0元数{{ sortArrow('zero_trial') }}</th>
             <th class="sortable" title="总优惠率" @click="setSort('promo_rate')">优惠率{{ sortArrow('promo_rate') }}</th>
-            <th class="sortable" title="总优惠数" @click="setSort('promo_count')">总优惠{{ sortArrow('promo_count') }}</th>
-            <th class="sortable" title="Plus首月免费率" @click="setSort('plus_free_rate')">Plus率{{ sortArrow('plus_free_rate') }}</th>
-            <th class="sortable" title="Plus首月免费" @click="setSort('eligible')">Plus免{{ sortArrow('eligible') }}</th>
-            <th class="sortable" title="Plus+Team免费" @click="setSort('eligible_both')">P+T{{ sortArrow('eligible_both') }}</th>
-            <th class="sortable" title="Team首月免费" @click="setSort('team_free')">Team免{{ sortArrow('team_free') }}</th>
-            <th class="sortable" title="Go免费" @click="setSort('go_free')">Go免{{ sortArrow('go_free') }}</th>
-            <th class="sortable" title="Team $1" @click="setSort('team_1usd')">T$1{{ sortArrow('team_1usd') }}</th>
-            <th class="sortable" title="Plus折扣" @click="setSort('discount')">折扣{{ sortArrow('discount') }}</th>
-            <th class="sortable" title="无优惠" @click="setSort('none_count')">无优惠{{ sortArrow('none_count') }}</th>
-            <th class="sortable" title="401/失效" @click="setSort('no_session')">401{{ sortArrow('no_session') }}</th>
+            <th v-if="showDetails" class="sortable" title="总优惠数" @click="setSort('promo_count')">总优惠{{ sortArrow('promo_count') }}</th>
+            <th v-if="showDetails" class="sortable" title="Plus首月免费率" @click="setSort('plus_free_rate')">Plus率{{ sortArrow('plus_free_rate') }}</th>
+            <th v-if="showDetails" class="sortable" title="Plus首月免费" @click="setSort('eligible')">Plus免{{ sortArrow('eligible') }}</th>
+            <th v-if="showDetails" class="sortable" title="Plus+Team免费" @click="setSort('eligible_both')">P+T{{ sortArrow('eligible_both') }}</th>
+            <th v-if="showDetails" class="sortable" title="Team首月免费" @click="setSort('team_free')">Team免{{ sortArrow('team_free') }}</th>
+            <th v-if="showDetails" class="sortable" title="Go免费" @click="setSort('go_free')">Go免{{ sortArrow('go_free') }}</th>
+            <th v-if="showDetails" class="sortable" title="Team $1" @click="setSort('team_1usd')">T$1{{ sortArrow('team_1usd') }}</th>
+            <th v-if="showDetails" class="sortable" title="Plus折扣" @click="setSort('discount')">折扣{{ sortArrow('discount') }}</th>
+            <th v-if="showDetails" class="sortable" title="无优惠" @click="setSort('none_count')">无优惠{{ sortArrow('none_count') }}</th>
+            <th v-if="showDetails" class="sortable" title="401/失效" @click="setSort('no_session')">401{{ sortArrow('no_session') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -235,16 +239,16 @@ onBeforeUnmount(() => {
             <td class="mono" :class="{ 'rate-ok': r.promo_rate >= 15, 'rate-zero': r.checked > 0 && r.promo_count === 0 }">
               {{ fmtPct(r.promo_rate, r.checked) }}
             </td>
-            <td class="mono">{{ r.promo_count }}</td>
-            <td class="mono">{{ fmtPct(r.plus_free_rate, r.checked) }}</td>
-            <td class="mono">{{ r.eligible }}</td>
-            <td class="mono">{{ r.eligible_both }}</td>
-            <td class="mono">{{ r.team_free }}</td>
-            <td class="mono">{{ r.go_free }}</td>
-            <td class="mono">{{ r.team_1usd }}</td>
-            <td class="mono">{{ r.discount }}</td>
-            <td class="mono muted">{{ r.none_count }}</td>
-            <td class="mono muted">{{ r.no_session }}</td>
+            <td v-if="showDetails" class="mono">{{ r.promo_count }}</td>
+            <td v-if="showDetails" class="mono">{{ fmtPct(r.plus_free_rate, r.checked) }}</td>
+            <td v-if="showDetails" class="mono">{{ r.eligible }}</td>
+            <td v-if="showDetails" class="mono">{{ r.eligible_both }}</td>
+            <td v-if="showDetails" class="mono">{{ r.team_free }}</td>
+            <td v-if="showDetails" class="mono">{{ r.go_free }}</td>
+            <td v-if="showDetails" class="mono">{{ r.team_1usd }}</td>
+            <td v-if="showDetails" class="mono">{{ r.discount }}</td>
+            <td v-if="showDetails" class="mono muted">{{ r.none_count }}</td>
+            <td v-if="showDetails" class="mono muted">{{ r.no_session }}</td>
           </tr>
           <tr v-if="!sortedRows.length">
             <td colspan="17" class="muted" style="text-align: center; padding: 24px">暂无统计数据</td>
@@ -271,6 +275,21 @@ onBeforeUnmount(() => {
 }
 .promo-table-wrap {
   overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.promo-table-wrap .promo-stats-table th:first-child,
+.promo-table-wrap .promo-stats-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--surface);
+  box-shadow: 1px 0 0 var(--border);
+}
+.promo-table-wrap .promo-stats-table thead th:first-child {
+  background: var(--surface-subtle);
+  z-index: 4;
 }
 .promo-stats-table {
   width: 100%;

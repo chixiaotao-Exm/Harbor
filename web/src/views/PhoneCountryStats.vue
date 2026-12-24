@@ -223,7 +223,7 @@ onBeforeUnmount(() => {
         </thead>
         <tbody>
           <template v-for="r in sortedRows" :key="r.country_id">
-            <tr style="cursor: pointer; background: rgba(255,255,255,0.02)" @click="toggleExpand(r.country_id)">
+            <tr class="country-summary-row" :class="{ expanded: expanded[r.country_id] }" @click="toggleExpand(r.country_id)">
               <td class="mono">{{ expanded[r.country_id] ? '▾' : '▸' }}</td>
               <td class="mono">{{ r.country_id }}</td>
               <td><strong>{{ r.country_name || 'Country #' + r.country_id }}</strong></td>
@@ -238,7 +238,7 @@ onBeforeUnmount(() => {
               <td class="mono muted">{{ (r.providers || []).length }} 个</td>
             </tr>
             <tr v-if="expanded[r.country_id]">
-              <td colspan="8" style="padding: 8px 14px 14px 36px; background: rgba(0,0,0,0.18)">
+              <td colspan="8" style="padding: 8px 14px 14px 36px; background: var(--surface-subtle); border-top: 1px solid var(--border)">
                 <div v-if="r.providers && r.providers.length" style="max-height: 280px; overflow: auto">
                   <table>
                     <thead>
@@ -299,3 +299,14 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.country-summary-row {
+  cursor: pointer;
+}
+
+.country-summary-row:hover td,
+.country-summary-row.expanded td {
+  background: var(--surface-subtle);
+}
+</style>
