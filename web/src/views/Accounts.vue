@@ -824,17 +824,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>{{ t('acc.title') }}</h1>
-      <p>{{ t('acc.sub') }}</p>
+      <h1 class="page-title">{{ t('acc.title') }}</h1>
+      <p class="page-desc">{{ t('acc.sub') }}</p>
     </div>
-    <div class="row">
+    <div class="head-actions">
       <button class="btn-primary" :disabled="busy" @click="exportTxt">{{ t('acc.export') }}</button>
-      <button v-if="kind === 'no_mfa' || kind === 'no_both'" class="btn-primary" :disabled="busy" @click="bindMFA()">
+      <button v-if="kind === 'no_mfa' || kind === 'no_both'" class="btn-plain" :disabled="busy" @click="bindMFA()">
         {{ picked.size > 0 ? `绑定2FA (${picked.size})` : '绑定2FA' }}
       </button>
-      <button v-if="kind === 'no_phone'" class="btn-primary" :disabled="busy" @click="batchPhone">
+      <button v-if="kind === 'no_phone'" class="btn-plain" :disabled="busy" @click="batchPhone">
         {{ picked.size > 0 ? `批量接码 (${picked.size})` : '批量接码' }}
       </button>
       <button class="btn-plain" :disabled="kind === 'normal' || kind === 'deleted'" @click="pushToAsync">{{ t('acc.push') }}</button>
@@ -847,37 +847,73 @@ onUnmounted(() => {
     <a v-else href="#" @click.prevent="pushResult = null">{{ t('acc.close') }}</a>
   </div>
 
-  <div class="tabs">
-    <button :class="{ on: kind === 'normal' }" @click="kind = 'normal'">
-      正常账户（已绑定2FA+接码） <span class="muted" style="margin-left: 4px">{{ tabStats.normal }}</span>
-    </button>
-    <button :class="{ on: kind === 'no_mfa' }" @click="kind = 'no_mfa'">
-      未绑定2FA <span class="muted" style="margin-left: 4px">{{ tabStats.no_mfa }}</span>
-    </button>
-    <button :class="{ on: kind === 'no_phone' }" @click="kind = 'no_phone'">
-      未接码 <span class="muted" style="margin-left: 4px">{{ tabStats.no_phone }}</span>
-    </button>
-    <button :class="{ on: kind === 'no_both' }" @click="kind = 'no_both'">
-      未绑定2FA+接码 <span class="muted" style="margin-left: 4px">{{ tabStats.no_both }}</span>
-    </button>
-    <button :class="{ on: kind === 'promo' }" @click="kind = 'promo'">
-      优惠 <span class="muted" style="margin-left: 4px">{{ tabStats.promo }}</span>
-    </button>
-    <button :class="{ on: kind === 'deleted' }" @click="kind = 'deleted'">
-      已删除 <span class="muted" style="margin-left: 4px">{{ tabStats.deleted }}</span>
-    </button>
-  </div>
+  <section class="panel accounts-panel">
+    <div class="tabs accounts-tabs">
+      <button :class="{ on: kind === 'normal' }" @click="kind = 'normal'">
+        正常账户（已绑定2FA+接码） <span class="muted" style="margin-left: 4px">{{ tabStats.normal }}</span>
+      </button>
+      <button :class="{ on: kind === 'no_mfa' }" @click="kind = 'no_mfa'">
+        未绑定2FA <span class="muted" style="margin-left: 4px">{{ tabStats.no_mfa }}</span>
+      </button>
+      <button :class="{ on: kind === 'no_phone' }" @click="kind = 'no_phone'">
+        未接码 <span class="muted" style="margin-left: 4px">{{ tabStats.no_phone }}</span>
+      </button>
+      <button :class="{ on: kind === 'no_both' }" @click="kind = 'no_both'">
+        未绑定2FA+接码 <span class="muted" style="margin-left: 4px">{{ tabStats.no_both }}</span>
+      </button>
+      <button :class="{ on: kind === 'promo' }" @click="kind = 'promo'">
+        优惠 <span class="muted" style="margin-left: 4px">{{ tabStats.promo }}</span>
+      </button>
+      <button :class="{ on: kind === 'deleted' }" @click="kind = 'deleted'">
+        已删除 <span class="muted" style="margin-left: 4px">{{ tabStats.deleted }}</span>
+      </button>
+    </div>
 
-  <div v-if="kind === 'promo'" class="card" style="padding: 10px 14px; margin-bottom: 12px">
-    <div class="row" style="gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center">
-      <div class="row" style="gap: 8px; flex-wrap: wrap">
-        <span class="muted" style="font-size: 12px">优惠分类：</span>
+    <div class="accounts-toolbar">
+      <input v-model="q" class="toolbar-search" :placeholder="t('acc.search')" @input="onSearch" />
+      <select v-model.number="size" class="toolbar-select">
+        <option :value="10">{{ tf('acc.perPage', { n: 10 }) }}</option>
+        <option :value="20">{{ tf('acc.perPage', { n: 20 }) }}</option>
+        <option :value="50">{{ tf('acc.perPage', { n: 50 }) }}</option>
+        <option :value="100">{{ tf('acc.perPage', { n: 100 }) }}</option>
+      </select>
+      <button class="btn-ghost btn-sm" @click="selectAllPages">{{ tf('acc.selectAll', { n: total }) }}</button>
+      <button class="btn-ghost btn-sm" :disabled="busy" @click="checkPrice">{{ t('acc.checkPrice') }}</button>
+      <button class="btn-ghost btn-sm" :disabled="busy" @click="refreshSession">{{ t('acc.refreshSession') }}</button>
+      <label class="toolbar-field" title="协议重登并发线程数（1–1000）">
+        <span>并发</span>
+        <input
+          class="toolbar-num"
+          type="number"
+          min="1"
+          max="1000"
+          step="1"
+          :value="rlConcurrency"
+          :disabled="rlBatchRunning"
+          @change="setRlConcurrency(Number(($event.target as HTMLInputElement).value))"
+        />
+      </label>
+      <button class="btn-plain btn-sm" :disabled="busy" @click="reloginBatch">
+        {{ rlBatchRunning ? `重登中 (${rlProg.done}/${rlProg.total})` : (picked.size > 0 ? `协议重登所选 (${picked.size})` : '协议重登当前页') }}
+      </button>
+      <button v-if="rlBatchRunning" class="btn-danger btn-sm" @click="stopRelogin">停止重登</button>
+      <button class="btn-ghost btn-sm" @click="rlPanelOpen = !rlPanelOpen; if (rlPanelOpen) ensureProtoPoller()">
+        {{ rlPanelOpen ? '收起重登日志' : `重登日志${protoLogs.length ? ` (${protoLogs.length})` : ''}` }}
+      </button>
+      <button class="btn-ghost btn-sm" @click="clearPicked">{{ t('acc.clearPick') }}</button>
+      <span class="toolbar-meta">{{ tf('acc.selected', { n: picked.size }) }}</span>
+      <span v-if="msg" class="toolbar-meta">{{ msg }}</span>
+    </div>
+
+    <div v-if="kind === 'promo'" class="promo-bar">
+      <div class="row" style="gap: 6px; flex-wrap: wrap">
+        <span class="toolbar-meta">优惠分类：</span>
         <button
           v-for="opt in promoOptions"
           :key="opt.key || 'all'"
           type="button"
+          class="btn-sm"
           :class="promoFilter === opt.key ? 'btn-primary' : 'btn-ghost'"
-          style="padding: 4px 10px; font-size: 12px"
           @click="promoFilter = opt.key"
         >
           {{ opt.label }}
@@ -889,8 +925,7 @@ onUnmounted(() => {
       <div class="row" style="gap: 6px; flex-wrap: wrap">
         <button
           type="button"
-          class="btn-primary"
-          style="padding: 5px 12px; font-size: 12px"
+          class="btn-primary btn-sm"
           :disabled="busy || rlBatchRunning"
           title="重新登录更新 AT 后立即复查优惠是否还在"
           @click="promoUpdateATAndRefresh"
@@ -899,8 +934,7 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
-          class="btn-plain"
-          style="padding: 5px 12px; font-size: 12px"
+          class="btn-plain btn-sm"
           :disabled="busy || rlBatchRunning"
           title="复用当前 AT 直接复查优惠是否还在"
           @click="promoRefreshOnly"
@@ -910,92 +944,51 @@ onUnmounted(() => {
         <button
           v-if="rlBatchRunning"
           type="button"
-          class="btn-danger"
-          style="padding: 5px 10px; font-size: 12px"
+          class="btn-danger btn-sm"
           @click="stopRelogin"
         >
           停止
         </button>
       </div>
     </div>
-  </div>
 
-  <div class="card">
-    <div class="row">
-      <input v-model="q" :placeholder="t('acc.search')" style="max-width: 260px" @input="onSearch" />
-      <select v-model.number="size" style="max-width: 140px">
-        <option :value="10">{{ tf('acc.perPage', { n: 10 }) }}</option>
-        <option :value="20">{{ tf('acc.perPage', { n: 20 }) }}</option>
-        <option :value="50">{{ tf('acc.perPage', { n: 50 }) }}</option>
-        <option :value="100">{{ tf('acc.perPage', { n: 100 }) }}</option>
-      </select>
-      <button class="btn-ghost" @click="selectAllPages">{{ tf('acc.selectAll', { n: total }) }}</button>
-      <button class="btn-ghost" :disabled="busy" @click="checkPrice">{{ t('acc.checkPrice') }}</button>
-      <button class="btn-ghost" :disabled="busy" @click="refreshSession">{{ t('acc.refreshSession') }}</button>
-      <label class="row" style="gap: 4px; align-items: center" title="协议重登并发线程数（1–1000）">
-        <span class="muted" style="font-size: 12px; white-space: nowrap">并发</span>
-        <input
-          type="number"
-          min="1"
-          max="1000"
-          step="1"
-          :value="rlConcurrency"
-          :disabled="rlBatchRunning"
-          style="width: 78px; text-align: center"
-          @change="setRlConcurrency(Number(($event.target as HTMLInputElement).value))"
-        />
-      </label>
-      <button class="btn-plain" :disabled="busy" @click="reloginBatch">
-        {{ rlBatchRunning ? `重登中 (${rlProg.done}/${rlProg.total})` : (picked.size > 0 ? `协议重登所选 (${picked.size})` : '协议重登当前页') }}
-      </button>
-      <button v-if="rlBatchRunning" class="btn-danger" @click="stopRelogin">停止重登</button>
-      <button class="btn-ghost" @click="rlPanelOpen = !rlPanelOpen; if (rlPanelOpen) ensureProtoPoller()">
-        {{ rlPanelOpen ? '收起重登日志' : `重登日志${protoLogs.length ? ` (${protoLogs.length})` : ''}` }}
-      </button>
-      <button class="btn-ghost" @click="clearPicked">{{ t('acc.clearPick') }}</button>
-      <span class="muted">{{ tf('acc.selected', { n: picked.size }) }}</span>
-      <span v-if="msg" class="muted">{{ msg }}</span>
+    <div v-if="rlPanelOpen" class="log-panel">
+      <div class="log-panel-head">
+        <div class="log-panel-title">
+          <span class="oauth-log-dot" :class="{ active: rlBatchRunning }"></span>
+          <strong>重新登录实时日志</strong>
+          <span v-if="rlProg.total > 0" class="tag ok">
+            进度 {{ rlProg.done }}/{{ rlProg.total }} · 成功 {{ rlProg.ok }} · 失败 {{ rlProg.fail }}
+          </span>
+        </div>
+        <div class="row" style="gap: 6px">
+          <button class="btn-ghost btn-sm" :class="{ active: rlLogTab === 'detail' }" @click="rlLogTab = 'detail'; ensureProtoPoller()">
+            详细协议日志 ({{ protoLogs.length }})
+          </button>
+          <button class="btn-ghost btn-sm" :class="{ active: rlLogTab === 'summary' }" @click="rlLogTab = 'summary'">
+            重登摘要 ({{ rlLogs.length }})
+          </button>
+          <button v-if="rlBatchRunning" class="btn-danger btn-sm" @click="stopRelogin">停止</button>
+          <button class="btn-ghost btn-sm" @click="rlLogTab === 'detail' ? (protoLogs = []) : (rlLogs = [])">清空</button>
+          <button class="btn-ghost btn-sm" @click="rlPanelOpen = false">收起</button>
+        </div>
+      </div>
+      <div v-if="rlLogTab === 'detail'" class="oauth-logs-box" style="height: 200px">
+        <div v-for="l in protoLogs.slice(0, 200)" :key="l.i" class="oauth-log-line" :class="classifyRlLevel(l.text)">
+          <span class="oauth-log-ts">{{ l.at }}</span>
+          <span>{{ l.text }}</span>
+        </div>
+        <div v-if="!protoLogs.length" class="muted" style="font-size: 12px">暂无详细协议日志…</div>
+      </div>
+      <div v-else class="oauth-logs-box" style="height: 200px">
+        <div v-for="l in rlLogs" :key="l.i" class="oauth-log-line" :class="l.level">
+          <span class="oauth-log-ts">{{ l.at }}</span>
+          <span>{{ l.text }}</span>
+        </div>
+        <div v-if="!rlLogs.length" class="muted" style="font-size: 12px">暂无重登摘要…</div>
+      </div>
     </div>
-  </div>
 
-  <div v-if="rlPanelOpen" class="card" style="margin-bottom: 14px">
-    <div class="row" style="justify-content: space-between; margin-bottom: 8px">
-      <div class="row" style="gap: 8px">
-        <span class="oauth-log-dot" :class="{ active: rlBatchRunning }"></span>
-        <strong>重新登录实时日志</strong>
-        <span v-if="rlProg.total > 0" class="tag ok">
-          进度 {{ rlProg.done }}/{{ rlProg.total }} · 成功 {{ rlProg.ok }} · 失败 {{ rlProg.fail }}
-        </span>
-      </div>
-      <div class="row" style="gap: 6px">
-        <button class="btn-ghost oauth-mini" :class="{ active: rlLogTab === 'detail' }" @click="rlLogTab = 'detail'; ensureProtoPoller()">
-          详细协议日志 ({{ protoLogs.length }})
-        </button>
-        <button class="btn-ghost oauth-mini" :class="{ active: rlLogTab === 'summary' }" @click="rlLogTab = 'summary'">
-          重登摘要 ({{ rlLogs.length }})
-        </button>
-        <button v-if="rlBatchRunning" class="btn-danger oauth-mini" @click="stopRelogin">停止</button>
-        <button class="btn-ghost oauth-mini" @click="rlLogTab === 'detail' ? (protoLogs = []) : (rlLogs = [])">清空</button>
-        <button class="btn-ghost oauth-mini" @click="rlPanelOpen = false">收起</button>
-      </div>
-    </div>
-    <div v-if="rlLogTab === 'detail'" class="oauth-logs-box" style="height: 200px">
-      <div v-for="l in protoLogs.slice(0, 200)" :key="l.i" class="oauth-log-line" :class="classifyRlLevel(l.text)">
-        <span class="oauth-log-ts">{{ l.at }}</span>
-        <span>{{ l.text }}</span>
-      </div>
-      <div v-if="!protoLogs.length" class="muted" style="font-size: 12px">暂无详细协议日志…</div>
-    </div>
-    <div v-else class="oauth-logs-box" style="height: 200px">
-      <div v-for="l in rlLogs" :key="l.i" class="oauth-log-line" :class="l.level">
-        <span class="oauth-log-ts">{{ l.at }}</span>
-        <span>{{ l.text }}</span>
-      </div>
-      <div v-if="!rlLogs.length" class="muted" style="font-size: 12px">暂无重登摘要…</div>
-    </div>
-  </div>
-
-  <div class="card">
     <div class="table-wrap">
       <table>
         <thead>
@@ -1106,8 +1099,7 @@ onUnmounted(() => {
             <td v-if="kind === 'normal' || kind === 'no_phone' || kind === 'promo'">
               <div style="display: flex; align-items: center; gap: 6px; flex-wrap: nowrap">
                 <button
-                  class="btn-plain"
-                  style="padding: 4px 10px; font-size: 12px; white-space: nowrap"
+                  class="btn-plain btn-sm"
                   title="点击复制 AT (accessToken)"
                   :disabled="!r.has_token && !r.session_at"
                   @click="copyAT(r)"
@@ -1115,8 +1107,7 @@ onUnmounted(() => {
                   AT
                 </button>
                 <button
-                  class="btn-plain"
-                  style="padding: 4px 10px; font-size: 12px; white-space: nowrap"
+                  class="btn-plain btn-sm"
                   title="点击复制完整 Session JSON"
                   :disabled="!r.session_at"
                   @click="copySession(r)"
@@ -1161,17 +1152,15 @@ onUnmounted(() => {
             <td class="col-actions">
               <button
                 v-if="(kind === 'no_mfa' || kind === 'no_both') && !r.secret && !r.deleted"
-                class="btn-plain"
-                style="padding: 4px 6px; font-size: 12px"
+                class="btn-plain btn-sm"
                 :disabled="busy"
                 @click="bindMFA(r)"
               >
                 绑定2FA
               </button>
-              <button class="btn-ghost" style="padding: 4px 6px; font-size: 12px" @click="copyAll(r)">{{ t('acc.copyRow') }}</button>
+              <button class="btn-ghost btn-sm" @click="copyAll(r)">{{ t('acc.copyRow') }}</button>
               <button
-                class="btn-ghost"
-                style="padding: 4px 6px; font-size: 12px"
+                class="btn-ghost btn-sm"
                 :disabled="!!reloginBusy[r.id] || busy"
                 @click="reloginOne(r)"
               >
@@ -1184,12 +1173,13 @@ onUnmounted(() => {
       </table>
     </div>
 
-    <div class="pager">
+    <div class="pager accounts-pager">
       <span>{{ tf('acc.pageInfo', { total, page, pages }) }}</span>
       <div class="row">
-        <button class="btn-plain" :disabled="page <= 1" @click="page--">{{ t('acc.prev') }}</button>
-        <button class="btn-plain" :disabled="page >= pages" @click="page++">{{ t('acc.next') }}</button>
+        <button class="btn-plain btn-sm" :disabled="page <= 1" @click="page--">{{ t('acc.prev') }}</button>
+        <button class="btn-plain btn-sm" :disabled="page >= pages" @click="page++">{{ t('acc.next') }}</button>
       </div>
     </div>
-  </div>
+  </section>
 </template>
+

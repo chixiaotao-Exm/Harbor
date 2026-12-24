@@ -213,10 +213,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>定时会话巡检</h1>
-      <p>按单账号周期自动检查会话有效性；失效自动重登刷新，命中已删除自动归类，刷新成功后自动查优惠价</p>
+      <h1 class="page-title">定时会话巡检</h1>
+      <p class="page-desc">按单账号周期自动检查会话有效性；失效自动重登刷新，命中已删除自动归类，刷新成功后自动查优惠价</p>
     </div>
     <div class="row">
       <button class="btn-plain" :disabled="triggering || state.overview.unrefreshed === 0" @click="retryUnrefreshed">

@@ -140,10 +140,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>优惠国家计数</h1>
-      <p>按国家汇总 Free 注册账号的优惠资格分布、0 元试用率与总优惠率（点击表头即可升降序排序）</p>
+      <h1 class="page-title">优惠国家计数</h1>
+      <p class="page-desc">按国家汇总 Free 注册账号的优惠资格分布、0 元试用率与总优惠率（点击表头即可升降序排序）</p>
     </div>
     <div class="row" style="gap: 8px; flex-wrap: wrap">
       <select v-model.number="minChecked" style="width: 120px">

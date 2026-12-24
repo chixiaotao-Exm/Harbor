@@ -202,10 +202,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>{{ t('async.title') }}</h1>
-      <p>{{ t('async.sub') }}</p>
+      <h1 class="page-title">{{ t('async.title') }}</h1>
+      <p class="page-desc">{{ t('async.sub') }}</p>
     </div>
     <div class="row">
       <button class="btn-primary" :disabled="running" @click="startAll">{{ t('async.pushAll') }}</button>

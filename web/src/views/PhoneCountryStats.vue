@@ -157,10 +157,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>接码国家计数（含全量卡商明细）</h1>
-      <p>实时记录各用过国家及其全部卡商（含未使用卡商）的成功、失败、总尝试与成功率</p>
+      <h1 class="page-title">接码国家计数（含全量卡商明细）</h1>
+      <p class="page-desc">实时记录各用过国家及其全部卡商（含未使用卡商）的成功、失败、总尝试与成功率</p>
     </div>
     <div class="row">
       <button class="btn-ghost" :disabled="!rows.length" @click="expandAll(true)">全部展开</button>

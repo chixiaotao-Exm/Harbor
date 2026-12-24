@@ -185,10 +185,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>自动查优惠价</h1>
-      <p>会话刷新成功后自动查询地区 Plus / Pro 优惠价并落库，也可在此一键补查未查价账号</p>
+      <h1 class="page-title">自动查优惠价</h1>
+      <p class="page-desc">会话刷新成功后自动查询地区 Plus / Pro 优惠价并落库，也可在此一键补查未查价账号</p>
     </div>
     <div class="row" style="gap: 8px">
       <span class="muted" style="font-size: 12px">查价并发（1–100）</span>

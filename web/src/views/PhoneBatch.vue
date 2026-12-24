@@ -253,10 +253,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>批量接码（Q6 · add-phone）</h1>
-      <p>对已绑 2FA 的未接码账号通过 OAuth 授权触发 add-phone，支持多选国家与 50 次自动退费换号重试</p>
+      <h1 class="page-title">批量接码（Q6 · add-phone）</h1>
+      <p class="page-desc">对已绑 2FA 的未接码账号通过 OAuth 授权触发 add-phone，支持多选国家与 50 次自动退费换号重试</p>
     </div>
     <div class="row">
       <select

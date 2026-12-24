@@ -203,10 +203,10 @@ function rememberSoon() {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>{{ tf('settings.title', {}) }}</h1>
-      <p>{{ tf('settings.sub', {}) }}</p>
+      <h1 class="page-title">{{ tf('settings.title', {}) }}</h1>
+      <p class="page-desc">{{ tf('settings.sub', {}) }}</p>
     </div>
   </div>
 

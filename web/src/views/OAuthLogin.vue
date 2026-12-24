@@ -641,16 +641,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>授权登录与 JSON 导出</h1>
-      <p>选择账号，生成 sub2api 或 CPA 授权链接并完成登录，导出对应格式 JSON 或一键推送</p>
+      <h1 class="page-title">授权登录与 JSON 导出</h1>
+      <p class="page-desc">为账号生成 OAuth 授权链接，完成登录后批量导出可用凭据。</p>
     </div>
-    <div class="row">
+    <div class="head-actions">
       <select
+        class="toolbar-select"
         :value="concurrency"
         :disabled="batchRunning"
-        style="width: 110px"
         @change="setConcurrency(Number(($event.target as HTMLSelectElement).value))"
       >
         <option :value="1">并发 1 线程</option>
@@ -659,21 +659,9 @@ onUnmounted(() => {
         <option :value="10">并发 10 线程</option>
         <option :value="20">并发 20 线程</option>
       </select>
-      <button class="btn-plain" :disabled="!selected.size" @click="generateForFirstSelected">生成授权链接</button>
-      <button class="btn-primary" :disabled="batchRunning || !selected.size" @click="runBatchAutoLogin">
-        {{ batchRunning ? `批量中 (${batchProg.done}/${batchProg.total})` : `自动登录授权${selected.size ? ` (${selected.size})` : ''}` }}
-      </button>
-      <button v-if="batchRunning" class="btn-danger" @click="stopBatchAutoLogin">停止</button>
-      <button class="btn-ghost" @click="cfgOpen = true">
+      <button class="btn-plain" @click="cfgOpen = true">
         {{ enabledCfgCount ? `导出设置 (${enabledCfgCount})` : '导出设置' }}
       </button>
-      <button class="btn-plain" :disabled="pushingSub2" @click="pushToSub2Api()">
-        {{ pushingSub2 ? '导入中…' : '一键导入 sub2api' }}
-      </button>
-      <button class="btn-plain" @click="downloadExport(target)">
-        {{ target === 'cpa' ? '导出 CPA JSON' : '导出 sub2api JSON' }}
-      </button>
-      <button class="btn-ghost" @click="previewExport(target)">预览 JSON</button>
     </div>
   </div>
 
@@ -682,34 +670,65 @@ onUnmounted(() => {
     <a href="#" @click.prevent="notice = ''">关闭</a>
   </div>
 
-  <div class="oauth-targets">
-    <div class="card oauth-target-card" :class="{ active: target === 'sub2api' }" @click="target = 'sub2api'">
-      <div class="oauth-target-head">
-        <div class="oauth-target-title">
-          <span class="oauth-dot"></span>
-          <strong>sub2api 授权模式</strong>
-          <span class="tag ok">sub2api-data v1</span>
+  <section class="panel oauth-modes-panel" style="margin-bottom: 16px">
+    <div class="panel-head">
+      <h2 class="panel-title">授权模式 <span class="panel-hint">选择导出目标格式</span></h2>
+      <span class="mini-tag r">当前：{{ target === 'cpa' ? 'CPA' : 'sub2api' }}</span>
+    </div>
+    <div class="oauth-targets" style="margin: 14px 16px">
+      <div class="oauth-target-card" :class="{ active: target === 'sub2api' }" @click="target = 'sub2api'">
+        <div class="oauth-target-head">
+          <div class="oauth-target-title">
+            <span class="oauth-dot"></span>
+            <strong>sub2api 授权模式</strong>
+            <span class="tag ok">sub2api-data v1</span>
+          </div>
+        </div>
+        <div class="muted" style="font-size: 12px; margin-top: 6px">
+          生成 OpenAI Codex OAuth 授权链接，完成后导出 sub2api-data 格式 JSON 或一键推送到 sub2api
         </div>
       </div>
-      <div class="muted" style="font-size: 12px; margin-top: 6px">
-        生成 OpenAI Codex OAuth 授权链接，完成后导出 sub2api-data 格式 JSON 或一键推送到 sub2api
-      </div>
-    </div>
-    <div class="card oauth-target-card" :class="{ active: target === 'cpa' }" @click="target = 'cpa'">
-      <div class="oauth-target-head">
-        <div class="oauth-target-title">
-          <span class="oauth-dot"></span>
-          <strong>CPA 授权模式</strong>
-          <span class="tag warn">codex-*.json</span>
+      <div class="oauth-target-card" :class="{ active: target === 'cpa' }" @click="target = 'cpa'">
+        <div class="oauth-target-head">
+          <div class="oauth-target-title">
+            <span class="oauth-dot"></span>
+            <strong>CPA 授权模式</strong>
+            <span class="tag warn">codex-*.json</span>
+          </div>
+        </div>
+        <div class="muted" style="font-size: 12px; margin-top: 6px">
+          生成 OpenAI Codex OAuth 授权链接，完成后导出 CPA 标准 codex JSON（多账号自动打包 ZIP）
         </div>
       </div>
-      <div class="muted" style="font-size: 12px; margin-top: 6px">
-        生成 OpenAI Codex OAuth 授权链接，完成后导出 CPA 标准 codex JSON（多账号自动打包 ZIP）
-      </div>
     </div>
-  </div>
+  </section>
 
-  <div v-if="activeAuth" class="card" style="margin-bottom: 14px">
+  <section class="panel oauth-actions-panel" style="margin-bottom: 16px">
+    <div class="panel-head">
+      <h2 class="panel-title">
+        主操作
+        <span class="panel-hint">{{ selected.size ? `已选 ${selected.size} 个账号` : '先勾选账号再操作' }}</span>
+      </h2>
+      <span class="panel-hint">目标：{{ target === 'cpa' ? 'CPA (codex-*.json)' : 'sub2api-data v1' }}</span>
+    </div>
+    <div class="oauth-action-bar">
+      <button class="btn-plain" :disabled="!selected.size" @click="generateForFirstSelected">生成授权链接</button>
+      <button class="btn-primary" :disabled="batchRunning || !selected.size" @click="runBatchAutoLogin">
+        {{ batchRunning ? `批量中 (${batchProg.done}/${batchProg.total})` : `自动登录授权${selected.size ? ` (${selected.size})` : ''}` }}
+      </button>
+      <button v-if="batchRunning" class="btn-danger" @click="stopBatchAutoLogin">停止</button>
+      <span class="oauth-action-sep"></span>
+      <button class="btn-plain" :disabled="pushingSub2" @click="pushToSub2Api()">
+        {{ pushingSub2 ? '导入中…' : '一键导入 sub2api' }}
+      </button>
+      <button class="btn-plain" @click="downloadExport(target)">
+        {{ target === 'cpa' ? '导出 CPA JSON' : '导出 sub2api JSON' }}
+      </button>
+      <button class="btn-plain" @click="previewExport(target)">预览 JSON</button>
+    </div>
+  </section>
+
+  <section v-if="activeAuth" class="panel oauth-active-panel" style="margin-bottom: 16px">
     <div class="row" style="justify-content: space-between; margin-bottom: 10px">
       <div class="row">
         <strong>当前授权会话 · {{ activeAuth.target === 'cpa' ? 'CPA' : 'sub2api' }}</strong>
@@ -718,30 +737,30 @@ onUnmounted(() => {
       <div class="row">
         <button
           v-if="activeAuth.account"
-          class="btn-primary oauth-mini"
+          class="btn-primary btn-sm"
           :disabled="runningIds.has(activeAuth.account.id)"
           @click="autoLoginOne(activeAuth.account, activeAuth.session_id)"
         >
           {{ runningIds.has(activeAuth.account.id) ? '自动登录中…' : '使用此链接自动登录' }}
         </button>
-        <button class="btn-ghost oauth-mini" @click="activeAuth = null">收起</button>
+        <button class="btn-ghost btn-sm" @click="activeAuth = null">收起</button>
       </div>
     </div>
 
     <div v-if="activeAuth.account" class="oauth-cred-bar">
       <div class="oauth-cred-item">
         <span class="muted">邮箱：</span><code>{{ activeAuth.account.email }}</code>
-        <button class="btn-ghost oauth-mini" @click="copyText(activeAuth.account.email, '已复制邮箱')">复制</button>
+        <button class="btn-ghost btn-sm" @click="copyText(activeAuth.account.email, '已复制邮箱')">复制</button>
       </div>
       <div v-if="activeAuth.account.password" class="oauth-cred-item">
         <span class="muted">密码：</span><code>{{ activeAuth.account.password }}</code>
-        <button class="btn-ghost oauth-mini" @click="copyText(activeAuth.account.password, '已复制密码')">复制</button>
+        <button class="btn-ghost btn-sm" @click="copyText(activeAuth.account.password, '已复制密码')">复制</button>
       </div>
       <div v-if="activeAuth.account.has_mfa" class="oauth-cred-item">
         <span class="muted">实时 2FA：</span>
-        <code style="color: #6ee7b7; font-weight: 600; letter-spacing: 1px">{{ totpCode || '------' }}</code>
+        <code class="oauth-totp-code">{{ totpCode || '------' }}</code>
         <span class="muted" style="font-size: 11px">({{ totpTtl }}s)</span>
-        <button class="btn-ghost oauth-mini" @click="copyText(totpCode, '已复制 2FA 验证码')">复制</button>
+        <button class="btn-ghost btn-sm" @click="copyText(totpCode, '已复制 2FA 验证码')">复制</button>
       </div>
     </div>
 
@@ -749,84 +768,92 @@ onUnmounted(() => {
       <input
         type="text"
         readonly
+        class="text-input"
         :value="activeAuth.auth_url"
-        style="flex: 1; font-family: monospace; font-size: 12px"
+        style="flex: 1; min-width: 240px; font-family: var(--mono); font-size: 12px"
         @focus="($event.target as HTMLInputElement).select()"
       />
       <button class="btn-plain" @click="copyText(activeAuth.auth_url, '已复制授权链接')">复制链接</button>
-      <a class="btn-plain" :href="activeAuth.auth_url" target="_blank" rel="noopener" style="text-decoration: none">打开授权页 ↗</a>
+      <a class="btn-plain" :href="activeAuth.auth_url" target="_blank" rel="noopener" style="text-decoration: none; display: inline-flex; align-items: center; height: 34px; padding: 0 14px">打开授权页 ↗</a>
     </div>
 
     <div class="row" style="margin-top: 10px; gap: 8px">
       <input
         v-model="callbackInput"
         type="text"
+        class="text-input"
         placeholder="手动登录完成后，粘贴回调链接（http://localhost:1455/auth/callback?code=...）"
-        style="flex: 1; font-size: 12px"
+        style="flex: 1; min-width: 240px; font-size: 12px"
         @keydown.enter="exchangeManualCallback"
       />
       <button class="btn-primary" :disabled="exchanging || !callbackInput.trim()" @click="exchangeManualCallback">
         {{ exchanging ? '换取中…' : '提交回调并换取 Token' }}
       </button>
     </div>
-  </div>
+  </section>
 
-  <div v-if="previewJson" class="card" style="margin-bottom: 14px">
+  <section v-if="previewJson" class="panel oauth-preview-panel" style="margin-bottom: 16px">
     <div class="row" style="justify-content: space-between; margin-bottom: 8px">
       <div class="row">
         <strong>{{ previewTitle || 'JSON 导出预览' }}</strong>
         <span class="muted" style="font-size: 12px">{{ previewFilename }}</span>
       </div>
       <div class="row">
-        <button class="btn-ghost oauth-mini" @click="previewExport('sub2api')">切到 sub2api</button>
-        <button class="btn-ghost oauth-mini" @click="previewExport('cpa')">切到 CPA</button>
-        <button class="btn-plain oauth-mini" @click="copyText(previewJson, '已复制 JSON')">复制 JSON</button>
-        <button class="btn-primary oauth-mini" @click="downloadPreview">下载 JSON</button>
-        <button class="btn-ghost oauth-mini" @click="previewJson = ''">关闭</button>
+        <button class="btn-ghost btn-sm" @click="previewExport('sub2api')">切到 sub2api</button>
+        <button class="btn-ghost btn-sm" @click="previewExport('cpa')">切到 CPA</button>
+        <button class="btn-plain btn-sm" @click="copyText(previewJson, '已复制 JSON')">复制 JSON</button>
+        <button class="btn-primary btn-sm" @click="downloadPreview">下载 JSON</button>
+        <button class="btn-ghost btn-sm" @click="previewJson = ''">关闭</button>
       </div>
     </div>
     <pre class="oauth-pre">{{ previewJson }}</pre>
-  </div>
+  </section>
 
-  <div class="card" style="margin-bottom: 14px">
-    <div class="row" style="justify-content: space-between" :style="{ marginBottom: logCollapsed ? '0' : '8px' }">
-      <div class="row" style="gap: 8px">
-        <span class="oauth-log-dot" :class="{ active: batchRunning || runningIds.size > 0 }"></span>
-        <strong>实时执行日志</strong>
-        <span class="tag">{{ logs.length }} 条</span>
+  <section class="panel term-panel oauth-log-panel" style="margin-bottom: 16px">
+    <div class="panel-head">
+      <div class="term-title">
+        <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="15" height="14" rx="2" /><path d="m6 8 2.5 2L6 12M11 12h3.5" /></svg>
+        <span>实时执行日志</span>
+        <span class="term-live">{{ batchRunning || runningIds.size > 0 ? 'LIVE' : 'IDLE' }}</span>
       </div>
-      <div class="row" style="gap: 6px">
-        <button class="btn-ghost oauth-mini" @click="pollLogs">刷新</button>
-        <button class="btn-ghost oauth-mini" :disabled="!logs.length" @click="copyLogs">复制日志</button>
-        <button class="btn-ghost oauth-mini" :disabled="!logs.length" @click="logs = []">清空</button>
-        <button class="btn-ghost oauth-mini" @click="logCollapsed = !logCollapsed">{{ logCollapsed ? '展开' : '收起' }}</button>
+      <div class="term-tools">
+        <button class="term-tool" @click="pollLogs">刷新</button>
+        <button class="term-tool" :disabled="!logs.length" @click="copyLogs">复制日志</button>
+        <button class="term-tool" :disabled="!logs.length" @click="logs = []">清空</button>
+        <button class="term-tool" @click="logCollapsed = !logCollapsed">{{ logCollapsed ? '展开' : '收起' }}</button>
       </div>
     </div>
-    <div v-if="!logCollapsed" class="oauth-logs-box">
+    <div v-if="!logCollapsed" class="oauth-logs-box" style="height: 190px">
       <div v-for="l in logs.slice(0, 150)" :key="l.i" :class="logLineClass(l.text)">
         <span class="oauth-log-ts">{{ l.at }}</span>
         <span>{{ l.text }}</span>
       </div>
-      <div v-if="!logs.length" class="muted" style="font-size: 12px">
+      <div v-if="!logs.length" class="term-empty">
         暂无日志，点击“生成链接”或“自动登录”后将在此实时显示协议执行过程…
       </div>
     </div>
-  </div>
+    <div class="oauth-log-foot">
+      <span>stdout · harbor-oauth</span>
+      <span>{{ logs.length }} 条</span>
+    </div>
+  </section>
 
-  <div class="card">
-    <div class="row" style="justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px">
-      <div class="row" style="gap: 6px">
-        <button class="btn-ghost" :class="{ active: flt === 'all' }" @click="flt = 'all'; fetchAccounts(1)">全部 ({{ summary.all }})</button>
-        <button class="btn-ghost" :class="{ active: flt === 'authorized' }" @click="flt = 'authorized'; fetchAccounts(1)">已授权 ({{ summary.authorized }})</button>
-        <button class="btn-ghost" :class="{ active: flt === 'unauthorized' }" @click="flt = 'unauthorized'; fetchAccounts(1)">未授权</button>
-        <button class="btn-ghost" :class="{ active: flt === 'mfa' }" @click="flt = 'mfa'; fetchAccounts(1)">有 2FA ({{ summary.mfa }})</button>
+  <section class="panel oauth-accounts-panel">
+    <div class="panel-head">
+      <h2 class="panel-title">账号列表 <span class="panel-hint">共 {{ total }} 条</span></h2>
+      <div class="seg" role="tablist" aria-label="筛选账号">
+        <button type="button" role="tab" :aria-selected="flt === 'all'" @click="flt = 'all'; fetchAccounts(1)">全部 ({{ summary.all }})</button>
+        <button type="button" role="tab" :aria-selected="flt === 'authorized'" @click="flt = 'authorized'; fetchAccounts(1)">已授权 ({{ summary.authorized }})</button>
+        <button type="button" role="tab" :aria-selected="flt === 'unauthorized'" @click="flt = 'unauthorized'; fetchAccounts(1)">未授权</button>
+        <button type="button" role="tab" :aria-selected="flt === 'mfa'" @click="flt = 'mfa'; fetchAccounts(1)">有 2FA ({{ summary.mfa }})</button>
       </div>
-      <div class="row" style="gap: 8px">
-        <input v-model="q" type="text" placeholder="搜索邮箱…" style="width: 210px" @input="onSearchInput" />
-        <button v-if="selected.size" class="btn-ghost" @click="clearSelection">取消已选 ({{ selected.size }})</button>
-        <button v-if="selected.size" class="btn-ghost" @click="clearSelectedTokens">清除授权</button>
-        <button class="btn-plain" :disabled="loading" @click="fetchAccounts()">{{ loading ? '刷新中…' : '刷新' }}</button>
-      </div>
+    </div>
+
+    <div class="accounts-toolbar">
+      <input v-model="q" type="text" class="toolbar-search" placeholder="搜索邮箱…" @input="onSearchInput" />
+      <button v-if="selected.size" class="btn-ghost btn-sm" @click="clearSelection">取消已选 ({{ selected.size }})</button>
+      <button v-if="selected.size" class="btn-ghost btn-sm" @click="clearSelectedTokens">清除授权</button>
+      <button class="btn-plain btn-sm" :disabled="loading" @click="fetchAccounts()">{{ loading ? '刷新中…' : '刷新' }}</button>
     </div>
 
     <div class="table-wrap">
@@ -850,7 +877,7 @@ onUnmounted(() => {
           <tr v-for="acc in accounts" :key="acc.id">
             <td><input type="checkbox" :checked="selected.has(acc.id)" @change="toggleSelect(acc.id)" /></td>
             <td style="overflow: hidden">
-              <div style="font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap" :title="acc.email">{{ acc.email }}</div>
+              <div class="account-mail" style="font-weight: 500" :title="acc.email">{{ acc.email }}</div>
               <div class="muted" style="font-size: 11px">#{{ acc.id }}{{ acc.price_country ? ` · ${acc.price_country}` : '' }}</div>
             </td>
             <td>
@@ -885,13 +912,13 @@ onUnmounted(() => {
             </td>
             <td class="col-actions">
               <div class="row" style="justify-content: flex-end; gap: 6px">
-                <button class="btn-ghost oauth-mini" :disabled="runningIds.has(acc.id)" @click="generateAuthUrl(acc)">生成链接</button>
-                <button class="btn-ghost oauth-mini" :disabled="runningIds.has(acc.id) || batchRunning" @click="autoLoginOne(acc)">
+                <button class="btn-ghost btn-sm" :disabled="runningIds.has(acc.id)" @click="generateAuthUrl(acc)">生成链接</button>
+                <button class="btn-ghost btn-sm" :disabled="runningIds.has(acc.id) || batchRunning" @click="autoLoginOne(acc)">
                   {{ runningIds.has(acc.id) ? '登录中…' : '自动登录' }}
                 </button>
-                <button v-if="acc.has_oauth" class="btn-ghost oauth-mini" @click="previewExport(target, [acc.id])">JSON</button>
-                <button v-if="acc.has_oauth" class="btn-ghost oauth-mini" @click="downloadExport(target, [acc.id])">下载</button>
-                <button v-if="acc.has_oauth" class="btn-ghost oauth-mini" :disabled="pushingSub2" @click="pushToSub2Api([acc.id])">导入sub2api</button>
+                <button v-if="acc.has_oauth" class="btn-ghost btn-sm" @click="previewExport(target, [acc.id])">JSON</button>
+                <button v-if="acc.has_oauth" class="btn-ghost btn-sm" @click="downloadExport(target, [acc.id])">下载</button>
+                <button v-if="acc.has_oauth" class="btn-ghost btn-sm" :disabled="pushingSub2" @click="pushToSub2Api([acc.id])">导入sub2api</button>
               </div>
             </td>
           </tr>
@@ -902,14 +929,14 @@ onUnmounted(() => {
       </table>
     </div>
 
-    <div class="row" style="justify-content: space-between; margin-top: 12px">
-      <span class="muted" style="font-size: 12px">共 {{ total }} 条 · 第 {{ page }} / {{ pages }} 页</span>
+    <div class="pager accounts-pager">
+      <span>共 {{ total }} 条 · 第 {{ page }} / {{ pages }} 页</span>
       <div class="row" style="gap: 6px">
-        <button class="btn-ghost oauth-mini" :disabled="page <= 1" @click="fetchAccounts(page - 1)">上一页</button>
-        <button class="btn-ghost oauth-mini" :disabled="page >= pages" @click="fetchAccounts(page + 1)">下一页</button>
+        <button class="btn-plain btn-sm" :disabled="page <= 1" @click="fetchAccounts(page - 1)">上一页</button>
+        <button class="btn-plain btn-sm" :disabled="page >= pages" @click="fetchAccounts(page + 1)">下一页</button>
       </div>
     </div>
-  </div>
+  </section>
 
   <div v-if="cfgOpen" class="oauth-modal-mask" @click.self="cfgOpen = false">
     <div class="oauth-modal">
@@ -918,7 +945,7 @@ onUnmounted(() => {
           <strong style="font-size: 15px">sub2api 导出高级设置</strong>
           <div class="muted" style="font-size: 12px">所有开关默认关闭，按需开启后导出 JSON 或一键推送将自动注入对应字段</div>
         </div>
-        <button class="btn-ghost oauth-mini" @click="cfgOpen = false">✕</button>
+        <button class="btn-ghost btn-sm" @click="cfgOpen = false">✕</button>
       </div>
 
       <div class="oauth-modal-body">
@@ -1050,13 +1077,13 @@ onUnmounted(() => {
               <span class="muted">sub2api 后台 API Key</span>
               <div class="row" style="gap: 6px">
                 <input v-model="cfg.sub2api_api_key" type="password" placeholder="输入 Admin API Key" style="flex: 1" />
-                <button class="btn-plain oauth-mini" :disabled="groupsLoading" @click="fetchGroups">
+                <button class="btn-plain btn-sm" :disabled="groupsLoading" @click="fetchGroups">
                   {{ groupsLoading ? '获取中…' : '获取分组' }}
                 </button>
               </div>
             </label>
           </div>
-          <div v-if="groupsErr" style="color: #fca5a5; font-size: 12px; margin-bottom: 6px">{{ groupsErr }}</div>
+          <div v-if="groupsErr" style="color: var(--danger); font-size: 12px; margin-bottom: 6px">{{ groupsErr }}</div>
           <div v-if="groupsList.length" class="oauth-group-list">
             <label
               v-for="g in groupsList"
@@ -1086,3 +1113,4 @@ onUnmounted(() => {
     </div>
   </div>
 </template>
+

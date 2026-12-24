@@ -22,6 +22,11 @@ const region = ref('RAND')
 const regions = ref<Region[]>([])
 const regionBusy = ref(false)
 
+const cfgTab = ref<'all' | 'basic' | 'advanced'>('all')
+const itemFilter = ref<'all' | 'running' | 'success' | 'failed'>('all')
+const logCopied = ref(false)
+let logCopyTimer: number | undefined
+
 const isCustomDomain = computed(() => form.value.domain === 'custom')
 const parsedCustomCount = computed(() => {
   const seen = new Set<string>()
@@ -109,6 +114,12 @@ async function cleanCustomMails(manual = false) {
   }
 }
 
+function clearCustomMails() {
+  customMails.value = ''
+  customCleanInfo.value = ''
+  customAvailStats.value = null
+}
+
 function scheduleCustomClean() {
   if (customCleanTimer) window.clearTimeout(customCleanTimer)
   customCleanTimer = window.setTimeout(() => {
@@ -160,6 +171,63 @@ watch(
 )
 
 const canStart = computed(() => !stat.value.running)
+const statusText = computed(() => (stat.value.running ? '运行中' : '空闲'))
+const progressPct = computed(() => {
+  const total = Number(stat.value.total) || 0
+  if (total <= 0) return 0
+  return Math.min(100, Math.max(0, (Number(stat.value.done) / total) * 100))
+})
+const rateText = computed(() => `${(Number(stat.value.rate) || 0).toFixed(1)}%`)
+const regionText = computed(() => {
+  const picked = regions.value.find((x) => x.code === region.value)
+  return picked ? regionLabel(picked) : region.value || 'RAND'
+})
+const availableCount = computed(() => {
+  if (customAvailStats.value) return customAvailStats.value.total
+  return aliasEnabled.value ? parsedCustomCount.value * 2 : parsedCustomCount.value
+})
+
+function itemStateKey(state: string): 'success' | 'failed' | 'running' {
+  if (state === 'ok') return 'success'
+  if (state === 'fail') return 'failed'
+  return 'running'
+}
+
+function itemStateText(state: string) {
+  if (state === 'ok') return tf('work.state.ok', {})
+  if (state === 'fail') return tf('work.state.fail', {})
+  return tf('work.state.running', {})
+}
+
+const filteredItems = computed(() => {
+  const f = itemFilter.value
+  if (f === 'all') return items.value
+  return items.value.filter((it) => itemStateKey(it.state) === f)
+})
+
+async function copyLogs() {
+  if (!logs.value.length) return
+  const text = logs.value.map((l) => `[${l.t}] ${l.m}`).join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      document.body.removeChild(ta)
+    } catch {
+      /* 忽略 */
+    }
+  }
+  logCopied.value = true
+  if (logCopyTimer) window.clearTimeout(logCopyTimer)
+  logCopyTimer = window.setTimeout(() => (logCopied.value = false), 1600)
+}
 
 let localLogSeq = 1000000
 function addLog(t: string, m: string) {
@@ -291,7 +359,7 @@ onMounted(() => {
     void cleanCustomMails(false)
   }
   customLivePollTimer = window.setInterval(() => {
-    if (isCustomDomain.value && stat.value.running && customMails.value.trim()) {
+    if (isCustomDomain.value && customMails.value.trim()) {
       void cleanCustomMails(false)
     }
   }, 2500)
@@ -302,230 +370,292 @@ onUnmounted(() => {
     window.clearInterval(customLivePollTimer)
     customLivePollTimer = undefined
   }
+  if (logCopyTimer) {
+    window.clearTimeout(logCopyTimer)
+    logCopyTimer = undefined
+  }
 })
 </script>
 
 <template>
-  <div class="head">
+  <div class="page-head">
     <div>
-      <h1>{{ tf('work.title', {}) }}</h1>
-      <p>{{ tf('work.sub', {}) }}</p>
+      <div class="page-title-row">
+        <h1 class="page-title">{{ tf('work.title', {}) }}</h1>
+        <span class="status-pill" :class="{ idle: !stat.running }">
+          <span class="dot" :class="{ 'dot-on': stat.running }"></span>{{ statusText }}
+        </span>
+      </div>
+      <p class="page-desc">{{ tf('work.sub', {}) }}</p>
     </div>
-    <div class="row">
-      <button class="btn-primary" :disabled="!canStart" @click="start">{{ tf('work.start', {}) }}</button>
+    <div class="head-actions">
       <button class="btn-plain" :disabled="canStart" @click="stop">{{ tf('work.stop', {}) }}</button>
+      <button class="btn-primary" :disabled="!canStart" @click="start">{{ tf('work.start', {}) }}</button>
     </div>
   </div>
 
   <p v-if="err" class="hint" style="color: var(--danger)">{{ err }}</p>
 
-  <div class="stats" style="grid-template-columns: repeat(5, minmax(0, 1fr))">
-    <div class="stat">
-      <span>{{ tf('work.balance', {}) }}</span>
-      <b style="font-size: 22px">{{ balance }}</b>
-    </div>
-    <div class="stat">
-      <span>邮箱进度（本批 {{ stat.total }}）</span>
-      <div style="margin-top: 4px; font-size: 14px; line-height: 1.5">
-        <div>正在使用 <b style="font-size: 18px; color: var(--accent)">{{ stat.in_flight }}</b> 个</div>
-        <div>剩余未用 <b style="font-size: 18px">{{ stat.remaining }}</b> 个</div>
+  <div class="run-banner">
+    <div class="run-banner-left">
+      <svg class="run-banner-icon" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.25" /><path d="M10 6.5v4.25M10 13.75h.01" /></svg>
+      <div v-if="stat.running" class="run-banner-text">
+        <strong>当前任务正在执行</strong>
+        · 出口地区 {{ regionText }}
+        · 本批 {{ stat.total }} 个，已完成 {{ stat.done }} 个
+      </div>
+      <div v-else class="run-banner-text">
+        <strong>当前没有运行中的任务</strong>
+        · 配置参数后点击「{{ tf('work.start', {}) }}」
       </div>
     </div>
-    <div class="stat ok">
-      <span>成功（注册 / 接码）</span>
-      <div style="margin-top: 4px; font-size: 14px; line-height: 1.5">
-        <div>注册成功 <b style="font-size: 18px">{{ stat.ok }}</b> 个</div>
-        <div>接码成功 <b style="font-size: 18px">{{ stat.phone_ok }}</b> 个</div>
-      </div>
-    </div>
-    <div class="stat bad">
-      <span>失败（注册 / 接码）</span>
-      <div style="margin-top: 4px; font-size: 14px; line-height: 1.5">
-        <div>注册失败 <b style="font-size: 18px">{{ stat.fail }}</b> 个</div>
-        <div>接码失败 <b style="font-size: 18px">{{ stat.phone_fail }}</b> 个</div>
-      </div>
-    </div>
-    <div class="stat">
-      <span>成功率（按账号）</span>
-      <div style="margin-top: 4px; font-size: 14px; line-height: 1.5">
-        <div>注册 <b style="font-size: 18px">{{ (Number(stat.rate) || 0).toFixed(1) }}%</b></div>
-        <div>接码 <b style="font-size: 18px">{{ (Number(stat.phone_rate) || 0).toFixed(1) }}%</b></div>
-      </div>
+    <div class="run-banner-right">
+      <span>{{ tf('work.balance', {}) }} <b>{{ balance }}</b></span>
+      <span class="run-banner-sep"></span>
+      <span>异步队列 <b>{{ stat.mfa_running ? '运行中' : '待命' }}</b></span>
     </div>
   </div>
 
-  <div class="card">
-    <h2>{{ tf('work.params', {}) }}</h2>
-    <div class="grid cols-3">
-      <div>
-        <label class="f">{{ tf('work.count', {}) }}</label>
-        <input v-model.number="form.count" type="number" min="1" />
+  <section class="metrics" aria-label="任务关键指标">
+    <div class="metric">
+      <div class="metric-label">当前状态</div>
+      <div class="metric-value running">
+        <span class="dot" :class="{ 'dot-on': stat.running }"></span>
+        <span>{{ statusText }}</span>
       </div>
-      <div>
-        <label class="f">{{ tf('work.threads', {}) }}</label>
-        <input v-model.number="form.threads" type="number" min="1" max="50" />
+      <div class="metric-sub">异步任务 {{ stat.mfa_running ? '运行中' : '待命' }}</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">本批进度</div>
+      <div class="metric-value">
+        <span>{{ stat.done }}</span>
+        <span class="unit">/ {{ stat.total }}</span>
       </div>
-      <div>
-        <label class="f">{{ tf('work.delay', {}) }}</label>
-        <input v-model.number="form.delay" type="number" min="0" />
+      <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(progressPct)">
+        <div class="progress-fill" :style="{ width: progressPct + '%' }"></div>
       </div>
     </div>
-    <div class="grid cols-2">
-      <div>
-        <label class="f">{{ tf('work.domain', {}) }}</label>
-        <select v-model="form.domain">
-          <option value="icloud.com">icloud.com</option>
-          <option value="gmail.com">gmail.com</option>
-          <option value="outlook.com">outlook.com</option>
-          <option value="custom">自定义邮箱</option>
-        </select>
+    <div class="metric">
+      <div class="metric-label">成功 / 失败</div>
+      <div class="metric-value split-num">
+        <span class="ok">{{ stat.ok }}</span>
+        <span class="slash">/</span>
+        <span class="bad">{{ stat.fail }}</span>
       </div>
-      <div>
-        <label class="f">
-          {{ tf('work.region', {}) }}
-          <span v-if="regionBusy" class="muted"> · {{ tf('work.regionBusy', {}) }}</span>
-        </label>
-        <RegionSelect
-          v-model="region"
-          :regions="regions"
-          :disabled="regionBusy || stat.running"
-          @select="changeRegion"
-        />
+      <div class="metric-sub">
+        成功率 <span class="mini-tag g">{{ rateText }}</span>
+        <span class="mini-tag r">接码 {{ stat.phone_ok }} / {{ stat.phone_fail }}</span>
       </div>
     </div>
-    <div v-if="isCustomDomain" style="margin-top: 12px">
-      <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px">
-        <label class="f" style="margin: 0">
-          自定义邮箱导入（不走 smsbower，每行一条：邮箱----取码链接）
-          <span class="tag" :class="{ ok: (customAvailStats ? customAvailStats.total : parsedCustomCount) > 0 }" style="margin-left: 8px">
-            <template v-if="aliasEnabled && customAvailStats">
-              可用 {{ customAvailStats.total }} 条（原 {{ customAvailStats.orig }} + 别名 {{ customAvailStats.alias }}）
-            </template>
-            <template v-else-if="aliasEnabled">
-              可用 {{ parsedCustomCount * 2 }} 条（原 {{ parsedCustomCount }} + 别名 {{ parsedCustomCount }}）
-            </template>
-            <template v-else>
-              可用 {{ customAvailStats ? customAvailStats.total : parsedCustomCount }} 条
-            </template>
-          </span>
-          <span v-if="stat.running || stat.in_flight > 0" class="tag ok" style="margin-left: 6px">
-            正在使用 {{ stat.in_flight }} · 剩余未用 {{ stat.remaining }}
-          </span>
-          <span v-if="customCleanInfo" class="muted" style="margin-left: 8px; font-size: 12px">
-            {{ customCleanInfo }}
-          </span>
-        </label>
-        <div style="display: flex; align-items: center; gap: 6px">
-          <button
-            v-if="customMails"
-            type="button"
-            class="btn-plain"
-            style="padding: 2px 10px; font-size: 12px"
-            :disabled="stat.running || customCleaning"
-            @click="cleanCustomMails(true)"
-          >
-            {{ customCleaning ? '过滤中…' : '去重/过滤在库' }}
-          </button>
-          <button
-            v-if="customMails"
-            type="button"
-            class="btn-plain"
-            style="padding: 2px 10px; font-size: 12px"
-            :disabled="stat.running"
-            @click="customMails = ''; customCleanInfo = ''"
-          >
-            清空
-          </button>
-        </div>
+    <div class="metric">
+      <div class="metric-label">并发 / 剩余</div>
+      <div class="metric-value">
+        <span>{{ stat.in_flight }}</span>
+        <span class="unit">并发 ·</span>
+        <span>{{ stat.remaining }}</span>
+        <span class="unit">剩余</span>
       </div>
-      <textarea
-        v-model="customMails"
-        rows="4"
-        :disabled="stat.running"
-        placeholder="example@icloud.com----https://api.example.com/m?f=html&e=example@icloud.com:token"
-        style="width: 100%; box-sizing: border-box; font-family: var(--mono, monospace); font-size: 12px; line-height: 1.5; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line, #2a2d35); background: var(--bg-2, #14161b); color: var(--fg, #e6e8ec); resize: vertical"
-      ></textarea>
-      <div class="check" style="margin-top: 8px">
-        <label class="switch">
-          <input v-model="aliasEnabled" type="checkbox" :disabled="stat.running" />
-          <span class="track"></span>
-          <span>开启邮箱裂变（自动为每个邮箱增加 1 个 +别名，同源邮箱自动串行收码防冲突）</span>
-        </label>
-      </div>
+      <div class="metric-sub">目标并发 {{ form.threads }}</div>
     </div>
-    <div class="check">
-      <label class="switch">
-        <input v-model="form.auto_enqueue" type="checkbox" />
-        <span class="track"></span>
-        <span>{{ tf('work.autoEnqueue', {}) }}</span>
-      </label>
-    </div>
-    <div class="check" style="margin-top: 8px">
-      <label class="switch">
-        <input v-model="addPhone" type="checkbox" :disabled="stat.running" @change="toggleAddPhone" />
-        <span class="track"></span>
-        <span>启用异步 add-phone（Q5 绑完双因子后自动进入 Q6 取号绑手机，失败自动退费换号重试）</span>
-      </label>
-    </div>
-    <p class="hint">{{ tf('work.hint', {}) }}</p>
-  </div>
+  </section>
 
-  <div class="split" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-    <div class="card" style="min-width: 0; overflow: hidden">
-      <h2>
-        {{ tf('work.logs', {}) }}
-        <span class="muted" style="font-weight: 400; margin-left: 8px">{{ tf('work.newestFirst', {}) }}</span>
+  <section class="panel config-panel" aria-labelledby="configTitle">
+    <div class="panel-head">
+      <h2 id="configTitle" class="panel-title">
+        {{ tf('work.params', {}) }}
+        <span class="panel-hint">修改后立即作用于下一次执行</span>
       </h2>
-      <div class="log" style="height: 300px">
-        <div v-for="l in logs" :key="l._id" v-memo="[l.t, l.m]" class="l">
-          <span class="t">{{ l.t }}</span><span class="m">{{ l.m }}</span>
-        </div>
-        <p v-if="!logs.length" class="empty">{{ tf('work.logEmpty', {}) }}</p>
+      <div class="seg" role="tablist" aria-label="参数分组">
+        <button type="button" role="tab" :aria-selected="cfgTab === 'all'" @click="cfgTab = 'all'">全部</button>
+        <button type="button" role="tab" :aria-selected="cfgTab === 'basic'" @click="cfgTab = 'basic'">基础参数</button>
+        <button type="button" role="tab" :aria-selected="cfgTab === 'advanced'" @click="cfgTab = 'advanced'">高级设置</button>
       </div>
     </div>
 
-    <div class="card" style="min-width: 0; overflow: hidden">
-      <h2>{{ tf('work.items', {}) }}</h2>
-      <div class="items-scroll" style="overflow-x: hidden; overflow-y: auto">
-        <table class="work-items-table">
+    <div class="config-body">
+      <div v-show="cfgTab === 'all' || cfgTab === 'basic'" class="config-section">
+        <div class="config-section-head">
+          <div class="config-section-title"><span class="section-index">01</span>基础参数</div>
+          <span class="config-section-note">控制批量规模与网络出口</span>
+        </div>
+        <div class="field-grid">
+          <div class="field">
+            <label class="field-label" for="wbCount">{{ tf('work.count', {}) }} <span class="field-help">本批目标账号数</span></label>
+            <div class="input-wrap">
+              <input id="wbCount" v-model.number="form.count" type="number" min="1" />
+              <span class="input-unit">个</span>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="wbThreads">{{ tf('work.threads', {}) }} <span class="field-help">1–50</span></label>
+            <div class="input-wrap">
+              <input id="wbThreads" v-model.number="form.threads" type="number" min="1" max="50" />
+              <span class="input-unit">线程</span>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="wbDelay">{{ tf('work.delay', {}) }} <span class="field-help">每个账号之间</span></label>
+            <div class="input-wrap">
+              <input id="wbDelay" v-model.number="form.delay" type="number" min="0" />
+              <span class="input-unit">秒</span>
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label" for="wbDomain">{{ tf('work.domain', {}) }} <span class="field-help">生成账号后缀</span></label>
+            <select id="wbDomain" v-model="form.domain" class="text-input">
+              <option value="icloud.com">icloud.com</option>
+              <option value="gmail.com">gmail.com</option>
+              <option value="outlook.com">outlook.com</option>
+              <option value="custom">自定义邮箱</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label">
+              {{ tf('work.region', {}) }}
+              <span v-if="regionBusy" class="field-help">· {{ tf('work.regionBusy', {}) }}</span>
+            </label>
+            <RegionSelect
+              v-model="region"
+              :regions="regions"
+              :disabled="regionBusy || stat.running"
+              @select="changeRegion"
+            />
+          </div>
+        </div>
+      </div>
+
+      <div v-show="cfgTab === 'all' || cfgTab === 'advanced'" class="config-section">
+        <div class="config-section-head">
+          <div class="config-section-title"><span class="section-index">02</span>高级设置</div>
+          <span class="config-section-note">邮箱导入与异步队列策略</span>
+        </div>
+        <div class="advanced-grid" :class="{ single: !isCustomDomain }">
+          <div v-if="isCustomDomain" class="import-box">
+            <label class="field-label" for="mailImport">
+              自定义邮箱导入 <span class="field-help">每行一条「邮箱----取码链接」</span>
+              <span class="tag" :class="{ ok: availableCount > 0 }" style="margin-left: auto">可用 {{ availableCount }} 条</span>
+            </label>
+            <textarea
+              id="mailImport"
+              v-model="customMails"
+              class="import-area"
+              :disabled="stat.running"
+              placeholder="alex@example.com----https://example.com/m?f=html&e=alex@example.com:token"
+            ></textarea>
+            <div class="import-actions">
+              <button type="button" class="btn-plain btn-sm" :disabled="stat.running || customCleaning" @click="cleanCustomMails(true)">
+                {{ customCleaning ? '过滤中…' : '去重/过滤在库' }}
+              </button>
+              <button type="button" class="btn-ghost btn-sm" :disabled="stat.running" @click="clearCustomMails">清空</button>
+              <span v-if="customCleanInfo" class="import-hint">{{ customCleanInfo }}</span>
+              <span v-else class="import-hint">不会调用接码平台，仅本地解析</span>
+            </div>
+            <div class="toggle-list" style="grid-template-columns: 1fr">
+              <label class="toggle-row" :class="{ disabled: stat.running }">
+                <div class="toggle-copy">
+                  <span class="toggle-name">邮箱裂变</span>
+                  <span class="toggle-desc">自动为每个邮箱增加 1 个 +别名，同源邮箱自动串行收码</span>
+                </div>
+                <input v-model="aliasEnabled" type="checkbox" class="toggle-input" :disabled="stat.running" />
+                <span class="switch-ui"></span>
+              </label>
+            </div>
+          </div>
+
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <div class="toggle-copy">
+                <span class="toggle-name">自动入队</span>
+                <span class="toggle-desc">开户成功后自动进入异步 2FA 队列</span>
+              </div>
+              <input v-model="form.auto_enqueue" type="checkbox" class="toggle-input" />
+              <span class="switch-ui"></span>
+            </label>
+            <label class="toggle-row" :class="{ disabled: stat.running }">
+              <div class="toggle-copy">
+                <span class="toggle-name">启用异步 add-phone</span>
+                <span class="toggle-desc">Q5 完成后进入 Q6 取号绑手机</span>
+              </div>
+              <input v-model="addPhone" type="checkbox" class="toggle-input" :disabled="stat.running" @change="toggleAddPhone" />
+              <span class="switch-ui"></span>
+            </label>
+          </div>
+        </div>
+        <p class="hint">{{ tf('work.hint', {}) }}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="exec-grid" aria-label="执行监控">
+    <div class="panel term-panel">
+      <div class="panel-head">
+        <div class="term-title">
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="15" height="14" rx="2" /><path d="m6 8 2.5 2L6 12M11 12h3.5" /></svg>
+          <span>{{ tf('work.logs', {}) }}</span>
+          <span class="term-live">{{ stat.running ? 'LIVE' : 'IDLE' }}</span>
+        </div>
+        <div class="term-tools">
+          <button type="button" class="term-tool" :disabled="!logs.length" @click="copyLogs">{{ logCopied ? '已复制' : '复制日志' }}</button>
+        </div>
+      </div>
+      <div class="term-body" role="log" aria-live="polite">
+        <div v-for="l in logs" :key="l._id" v-memo="[l.t, l.m]" class="log-line">
+          <span class="log-time">{{ l.t }}</span>
+          <span class="log-msg">{{ l.m }}</span>
+        </div>
+        <p v-if="!logs.length" class="term-empty">{{ tf('work.logEmpty', {}) }}</p>
+      </div>
+      <div class="term-foot">
+        <span>stdout · harbor-worker</span>
+        <span>{{ logs.length }} 行</span>
+      </div>
+    </div>
+
+    <div class="panel table-panel">
+      <div class="panel-head">
+        <h2 class="panel-title">{{ tf('work.items', {}) }} <span class="panel-hint">共 {{ items.length }} 条</span></h2>
+        <div class="seg" role="tablist" aria-label="按状态筛选">
+          <button type="button" role="tab" :aria-selected="itemFilter === 'all'" @click="itemFilter = 'all'">全部</button>
+          <button type="button" role="tab" :aria-selected="itemFilter === 'running'" @click="itemFilter = 'running'">运行中</button>
+          <button type="button" role="tab" :aria-selected="itemFilter === 'success'" @click="itemFilter = 'success'">成功</button>
+          <button type="button" role="tab" :aria-selected="itemFilter === 'failed'" @click="itemFilter = 'failed'">失败</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
           <thead>
             <tr>
-              <th style="width: 36%">{{ tf('work.col.email', {}) }}</th>
-              <th style="width: 23%">{{ tf('work.col.ip', {}) }}</th>
-              <th style="width: 27%">{{ tf('work.col.stage', {}) }}</th>
-              <th style="width: 14%; text-align: right">{{ tf('work.col.state', {}) }}</th>
+              <th style="width: 38%">账号 / 邮箱</th>
+              <th style="width: 24%">出口 IP</th>
+              <th style="width: 22%">阶段</th>
+              <th style="width: 16%">状态</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="(it, idx) in items" :key="it.email || ('row-' + idx)" v-memo="[it.stage, it.state, it.note, it.ip]">
-              <td class="mono cell-clip" :title="it.email || ''">{{ it.email || '—' }}</td>
-              <td class="mono cell-clip" :title="it.ip || ''">{{ it.ip || '—' }}</td>
-              <td class="muted cell-clip" :title="it.note ? `${it.stage} · ${it.note}` : it.stage">
-                {{ it.stage }}<span v-if="it.note"> · {{ it.note }}</span>
+            <tr v-for="(it, idx) in filteredItems" :key="it.email || ('row-' + idx)" v-memo="[it.stage, it.state, it.note, it.ip]">
+              <td>
+                <span class="account-mail" :title="it.email || ''">{{ it.email || '—' }}</span>
               </td>
-              <td style="text-align: right; white-space: nowrap">
-                <span class="tag" :class="{ ok: it.state === 'ok', bad: it.state === 'fail', run: it.state === 'running' }">
-                  {{ it.state === 'ok' ? tf('work.state.ok', {}) : it.state === 'fail' ? tf('work.state.fail', {}) : tf('work.state.running', {}) }}
+              <td>
+                <span class="ip-cell">{{ it.ip || '—' }}</span>
+              </td>
+              <td>
+                <span class="phase" :title="it.note ? `${it.stage} · ${it.note}` : it.stage">
+                  {{ it.stage || '—' }}<span v-if="it.note"> · {{ it.note }}</span>
+                </span>
+              </td>
+              <td>
+                <span class="badge" :class="itemStateKey(it.state)">
+                  <span class="dot"></span>{{ itemStateText(it.state) }}
                 </span>
               </td>
             </tr>
-            <tr v-if="!items.length"><td colspan="4" class="empty">{{ tf('work.itemsEmpty', {}) }}</td></tr>
+            <tr v-if="!filteredItems.length">
+              <td colspan="4" class="empty">{{ tf('work.itemsEmpty', {}) }}</td>
+            </tr>
           </tbody>
         </table>
       </div>
     </div>
-  </div>
+  </section>
 </template>
-
-<style scoped>
-.work-items-table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-}
-.work-items-table .cell-clip {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
