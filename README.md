@@ -93,15 +93,67 @@ Harbor/
 
 ### 1. 本地开发
 
+#### 一键启动完整本地环境（推荐）
+
+项目提供跨平台启动脚本，会一起启动 Go 主服务、Python OAuth 边车和本地同源反向代理。默认只绑定 `127.0.0.1`，使用 Go 内嵌前端，并为本地演示关闭 Linux.do 登录门禁。
+
+```powershell
+# Windows PowerShell
+.\scripts\start-local.ps1 -OpenBrowser
+```
+
 ```bash
-# 1) 启动 Go 主后端（127.0.0.1:1321）
+# Linux / macOS
+bash scripts/start-local.sh --open-browser
+```
+
+默认访问地址：
+
+- Harbor：`http://127.0.0.1:18080/`
+- OAuth 页面：`http://127.0.0.1:18080/oauth`
+- Go 主服务：`127.0.0.1:1321`
+- OAuth 边车：`127.0.0.1:1324`
+- 本地反向代理：`127.0.0.1:18080`
+
+启动脚本会检查 `web/dist/assets`；缺少前端产物时调用 `pnpm run build`，不会自动安装依赖。按 `Ctrl+C` 会停止三个子服务，日志保存在 `data-local/logs/`。
+
+本地反向代理只负责合并两个本地 HTTP 服务：
+
+```text
+浏览器 → 127.0.0.1:18080
+          ├── /api/oauth/* → 127.0.0.1:1324（OAuth 边车）
+          └── 其他路径     → 127.0.0.1:1321（Go 主服务）
+```
+
+它与设置页中的 SOCKS/HTTP 出口代理不是一回事。出口代理用于 Harbor 访问上游服务；本地反向代理只让页面通过一个同源入口访问两个本地服务。
+
+本地端口和数据目录可以覆盖：
+
+```powershell
+$env:HARBOR_LOCAL_PROXY_ADDR = "127.0.0.1:18081"
+$env:HARBOR_LOCAL_DATA = "data-local-2"
+.\scripts\start-local.ps1
+```
+
+```bash
+HARBOR_LOCAL_PROXY_ADDR=127.0.0.1:18081 \
+HARBOR_LOCAL_DATA=./data-local-2 \
+bash scripts/start-local.sh
+```
+
+#### 分开启动服务
+
+如果需要分别调试服务，也可以手动启动：
+
+```bash
+# 1) Go 主后端（127.0.0.1:1321）
 go run ./cmd/harbor -data ./data
 
-# 2) 启动 Python OAuth / 协议重登边车（127.0.0.1:1324）
+# 2) Python OAuth / 协议重登边车（127.0.0.1:1324）
 pip install curl_cffi
 HARBOR_DB=./data/harbor.db python3 sidecar/oauth_api.py
 
-# 3) 启动前端开发服务（5273，自动代理 /api）
+# 3) 前端开发服务（5273，适合需要 Vite 热更新时）
 cd web && npm install && npm run dev
 ```
 
