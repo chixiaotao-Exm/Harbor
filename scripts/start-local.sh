@@ -7,6 +7,8 @@ OAUTH_ADDR="127.0.0.1:1324"
 PROXY_ADDR="${HARBOR_LOCAL_PROXY_ADDR:-127.0.0.1:18080}"
 DATA_DIR="${HARBOR_LOCAL_DATA:-${ROOT}/data-local}"
 OPEN_BROWSER=0
+NO_DEMO_DATA=0
+RESET_DEMO_DATA=0
 
 usage() {
   cat <<'EOF'
@@ -16,6 +18,8 @@ usage() {
   --proxy-addr HOST:PORT  本地反向代理地址，默认 127.0.0.1:18080
   --data DIR              临时运行数据目录，默认 ./data-local
   --open-browser          启动后打开浏览器
+  --no-demo-data          不注入本地脱敏演示数据
+  --reset-demo-data       清理并重新注入本地脱敏演示数据
   -h, --help              显示帮助
 
 也可以使用环境变量：
@@ -38,6 +42,14 @@ while (($# > 0)); do
       ;;
     --open-browser)
       OPEN_BROWSER=1
+      shift
+      ;;
+    --no-demo-data)
+      NO_DEMO_DATA=1
+      shift
+      ;;
+    --reset-demo-data)
+      RESET_DEMO_DATA=1
       shift
       ;;
     -h|--help)
@@ -150,6 +162,15 @@ proxy_pid=$!
 wait_endpoint "http://${MAIN_ADDR}/api/health" "Go 主服务"
 wait_endpoint "http://${OAUTH_ADDR}/api/oauth/health" "OAuth 边车"
 wait_endpoint "http://${PROXY_ADDR}/api/oauth/health" "本地反向代理"
+
+if (( ! NO_DEMO_DATA )); then
+  seed_args=(run scripts/seed-demo-data.py --db "$DATA_DIR/harbor.db")
+  if (( RESET_DEMO_DATA )); then
+    seed_args+=(--reset)
+  fi
+  uv "${seed_args[@]}"
+  echo "已加载脱敏演示数据。关闭演示数据请使用 --no-demo-data。"
+fi
 
 url="http://${PROXY_ADDR}/"
 echo

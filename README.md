@@ -115,7 +115,27 @@ bash scripts/start-local.sh --open-browser
 - OAuth 边车：`127.0.0.1:1324`
 - 本地反向代理：`127.0.0.1:18080`
 
-启动脚本会检查 `web/dist/assets`；缺少前端产物时调用 `pnpm run build`，不会自动安装依赖。按 `Ctrl+C` 会停止三个子服务，日志保存在 `data-local/logs/`。
+启动脚本会检查 `web/dist/assets`；缺少前端产物时调用 `pnpm run build`，不会自动安装依赖。默认会向 `data-local/harbor.db` 注入一组脱敏演示数据（`example.com` 邮箱、保留地址 IP、虚假 Token），用于验收账号、OAuth、统计和任务页面；这些数据不会访问上游服务。按 `Ctrl+C` 会停止三个子服务，日志保存在 `data-local/logs/`。
+
+如需空数据库启动：
+
+```powershell
+.\scripts\start-local.ps1 -NoDemoData
+```
+
+```bash
+bash scripts/start-local.sh --no-demo-data
+```
+
+如需清掉并重新生成演示数据：
+
+```powershell
+.\scripts\start-local.ps1 -ResetDemoData
+```
+
+```bash
+bash scripts/start-local.sh --reset-demo-data
+```
 
 本地反向代理只负责合并两个本地 HTTP 服务：
 

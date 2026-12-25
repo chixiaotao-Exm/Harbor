@@ -2,7 +2,9 @@
 param(
     [string]$ProxyAddr = $(if ($env:HARBOR_LOCAL_PROXY_ADDR) { $env:HARBOR_LOCAL_PROXY_ADDR } else { "127.0.0.1:18080" }),
     [string]$DataDir = $(if ($env:HARBOR_LOCAL_DATA) { $env:HARBOR_LOCAL_DATA } else { "data-local" }),
-    [switch]$OpenBrowser
+    [switch]$OpenBrowser,
+    [switch]$NoDemoData,
+    [switch]$ResetDemoData
 )
 
 Set-StrictMode -Version Latest
@@ -143,6 +145,14 @@ try {
     Wait-Endpoint "http://$MainAddr/api/health" "Go 主服务"
     Wait-Endpoint "http://$OAuthAddr/api/oauth/health" "OAuth 边车"
     Wait-Endpoint "http://$ProxyAddr/api/oauth/health" "本地反向代理"
+
+    if (-not $NoDemoData) {
+        $seedArgs = @("run", "scripts/seed-demo-data.py", "--db", (Join-Path $DataPath "harbor.db"))
+        if ($ResetDemoData) { $seedArgs += "--reset" }
+        & uv @seedArgs
+        if ($LASTEXITCODE -ne 0) { throw "演示数据种子失败，退出码：$LASTEXITCODE" }
+        Write-Host "已加载脱敏演示数据。关闭演示数据请使用 -NoDemoData。" -ForegroundColor Cyan
+    }
 
     $url = "http://$ProxyAddr/"
     Write-Host ""
